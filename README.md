@@ -14,6 +14,7 @@
       user-select: none;
       -webkit-user-select: none;
       -webkit-touch-callout: none;
+      touch-action: none;
       font-family: 'Cairo', system-ui, -apple-system, sans-serif;
     }
     html, body {
@@ -24,6 +25,18 @@
       overflow: hidden;
       background: #0b1220;
       color: #fff;
+    }
+    html.pseudo-fullscreen,
+    body.pseudo-fullscreen,
+    body.pseudo-fullscreen #game-root {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      z-index: 9999 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
     }
     #game-root {
       position: relative;
@@ -39,8 +52,9 @@
       height: 100%;
       touch-action: none;
     }
+    /* Custom UI Styling */
     .glass-panel {
-      background: rgba(15, 23, 42, 0.85);
+      background: rgba(15, 23, 42, 0.82);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.14);
@@ -71,6 +85,9 @@
       background: rgba(16, 185, 129, 0.22) !important;
       box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.4), 0 8px 20px rgba(16, 185, 129, 0.25);
     }
+    .dz-badge {
+      background: linear-gradient(90deg, #006633 0%, #006633 50%, #ffffff 50%, #ffffff 100%);
+    }
     @keyframes popBounce {
       0% { transform: translate(-50%, -50%) scale(0.4) rotate(-6deg); opacity: 0; }
       55% { transform: translate(-50%, -50%) scale(1.12) rotate(2deg); opacity: 1; }
@@ -79,19 +96,18 @@
     .commentary-pop {
       animation: popBounce 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-    @keyframes introFlash {
-      0% { opacity: 0; }
-      15% { opacity: 0.7; }
-      100% { opacity: 0; }
-    }
-    .flash-anim {
-      animation: introFlash 0.65s ease-out forwards;
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.9; }
+      100% { transform: scale(1.22); opacity: 0; }
     }
     .hide-scroll::-webkit-scrollbar { display: none; }
     .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
     .screen-scroll {
       touch-action: pan-y;
       -webkit-overflow-scrolling: touch;
+    }
+    .screen-scroll * {
+      touch-action: pan-y;
     }
   </style>
 </head>
@@ -103,6 +119,7 @@
     <!-- HUD Top Bar (Active during gameplay) -->
     <div id="hud" class="hidden absolute top-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none">
       <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+        <!-- Player Score Dots -->
         <div class="glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-2 pointer-events-auto">
           <div class="text-right leading-tight">
             <div class="text-[10px] sm:text-xs text-emerald-300 font-bold" id="hudPlayerName">أنت</div>
@@ -111,11 +128,13 @@
           <div id="playerDots" class="flex items-center gap-1"></div>
         </div>
 
+        <!-- Center Round / Role Indicator -->
         <div class="glass-panel rounded-2xl px-3 py-1.5 text-center pointer-events-auto">
           <div id="hudPhaseLabel" class="text-[11px] sm:text-xs font-extrabold text-amber-300">دورك: سدد!</div>
           <div id="hudRoundLabel" class="text-[10px] text-slate-300 font-bold">الجولة 1 / 5</div>
         </div>
 
+        <!-- AI Score Dots + Mute/Menu -->
         <div class="flex items-center gap-1.5 pointer-events-auto">
           <div class="glass-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-2" id="hudAiBox">
             <div id="aiDots" class="flex items-center gap-1"></div>
@@ -124,11 +143,13 @@
               <div class="text-sm sm:text-base font-black" id="hudAiScore">0</div>
             </div>
           </div>
-          <button id="muteBtnHud" type="button" title="كتم/تشغيل الصوت" class="glass-panel w-9 h-9 rounded-xl flex items-center justify-center text-base hover:bg-slate-700/80 active:scale-95 transition">🔊</button>
-          <button id="homeBtnHud" type="button" title="القائمة الرئيسية" class="glass-panel w-9 h-9 rounded-xl flex items-center justify-center text-base hover:bg-slate-700/80 active:scale-95 transition">🏠</button>
+          <button id="muteBtnHud" title="كتم/تشغيل الصوت" class="glass-panel w-9 h-9 rounded-xl flex items-center justify-center text-base hover:bg-slate-700/80 active:scale-95 transition">🔊</button>
+          <button id="fullscreenBtnHud" title="ملء الشاشة" aria-label="ملء الشاشة" class="glass-panel w-9 h-9 rounded-xl flex items-center justify-center text-base hover:bg-slate-700/80 active:scale-95 transition">⛶</button>
+          <button id="homeBtnHud" title="القائمة الرئيسية" class="glass-panel w-9 h-9 rounded-xl flex items-center justify-center text-base hover:bg-slate-700/80 active:scale-95 transition">🏠</button>
         </div>
       </div>
 
+      <!-- Subtle Instruction Pill -->
       <div id="hudHint" class="mt-2 flex justify-center">
         <div class="bg-black/55 border border-white/15 backdrop-blur-md px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold text-white/95 shadow-lg">
           اسحب من الكرة نحو المرمى لتسديد الكرة مع انحناء (Spin)
@@ -136,18 +157,18 @@
       </div>
     </div>
 
-    <!-- Keeper Dive Buttons -->
+    <!-- Keeper Dive Buttons (Shown only when player is Goalkeeper) -->
     <div id="keeperControls" class="hidden absolute bottom-5 left-0 right-0 z-20 px-4 pointer-events-none">
       <div class="max-w-md mx-auto grid grid-cols-3 gap-2.5 pointer-events-auto">
-        <button type="button" data-dive="right" class="dive-btn game-btn-secondary rounded-2xl py-3.5 text-sm sm:text-base font-black text-white flex flex-col items-center justify-center gap-0.5">
+        <button data-dive="right" class="dive-btn game-btn-secondary rounded-2xl py-3.5 text-sm sm:text-base font-black text-white flex flex-col items-center justify-center gap-0.5">
           <span class="text-lg">➡️</span>
           <span>يمين</span>
         </button>
-        <button type="button" data-dive="center" class="dive-btn game-btn-secondary rounded-2xl py-3.5 text-sm sm:text-base font-black text-amber-300 flex flex-col items-center justify-center gap-0.5">
+        <button data-dive="center" class="dive-btn game-btn-secondary rounded-2xl py-3.5 text-sm sm:text-base font-black text-amber-300 flex flex-col items-center justify-center gap-0.5">
           <span class="text-lg">⬆️</span>
           <span>وسط</span>
         </button>
-        <button type="button" data-dive="left" class="dive-btn game-btn-secondary rounded-2xl py-3.5 text-sm sm:text-base font-black text-white flex flex-col items-center justify-center gap-0.5">
+        <button data-dive="left" class="dive-btn game-btn-secondary rounded-2xl py-3.5 text-sm sm:text-base font-black text-white flex flex-col items-center justify-center gap-0.5">
           <span class="text-lg">⬅️</span>
           <span>يسار</span>
         </button>
@@ -160,42 +181,15 @@
       <div id="commentarySub" class="mt-1.5 inline-block px-3 py-0.5 rounded-full bg-black/70 text-xs sm:text-sm font-bold text-amber-200 border border-white/15"></div>
     </div>
 
-    <!-- Konami / eFootball Style Splash Screen -->
-    <div id="splashScreen" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#030712] px-6 text-center transition-opacity duration-500">
-      <div id="introFlashOverlay" class="pointer-events-none absolute inset-0 bg-white opacity-0"></div>
-
-      <div class="relative mb-5">
-        <div class="absolute -inset-6 rounded-full bg-emerald-500/20 blur-2xl animate-pulse"></div>
-        <div class="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-emerald-500 to-slate-900 border-2 border-emerald-300/70 flex items-center justify-center text-5xl shadow-2xl">
-          ⚽
-        </div>
-      </div>
-
-      <div class="text-[11px] tracking-[0.28em] uppercase text-emerald-300/90 font-extrabold mb-1">
-        HOUMA STUDIO PRESENTS
-      </div>
-      <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white">
-        بنالتي <span class="text-emerald-400">الحومة</span> <span class="text-amber-400">PRO</span>
-      </h2>
-      <p class="text-xs sm:text-sm text-slate-400 font-bold mt-2">
-        🇩🇿 نسخة الشارع الجزائري
-      </p>
-
-      <div class="mt-8 w-56 h-1.5 bg-white/10 rounded-full overflow-hidden">
-        <div id="splashBar" class="h-full w-0 bg-gradient-to-r from-emerald-400 via-amber-300 to-emerald-500 transition-all duration-1000 ease-out"></div>
-      </div>
-
-      <button id="splashStartBtn" type="button" class="mt-7 game-btn px-8 py-3 rounded-2xl text-base sm:text-lg font-black text-white opacity-0 pointer-events-none transition-opacity duration-300">
-        اضغط للبدء ▶
-      </button>
-    </div>
-
     <!-- Start / Setup Screen -->
-    <div id="startScreen" class="hidden absolute inset-0 z-40 flex items-center justify-center p-2.5 sm:p-3 bg-gradient-to-b from-slate-950/75 via-slate-900/65 to-slate-950/88 backdrop-blur-[3px]">
-      <div class="glass-panel rounded-3xl w-full max-w-2xl h-[95dvh] max-h-[820px] flex flex-col overflow-hidden">
+    <div id="startScreen" class="absolute inset-0 z-40 flex items-center justify-center p-3 bg-gradient-to-b from-slate-950/75 via-slate-900/65 to-slate-950/88 backdrop-blur-[3px]">
+      <div class="glass-panel rounded-3xl w-full max-w-2xl max-h-[94dvh] flex flex-col overflow-hidden">
         <!-- Header -->
-        <div class="px-4 pt-3.5 pb-2 text-center border-b border-white/10 relative shrink-0">
-          <button id="muteBtnStart" type="button" class="absolute top-3 left-3 w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-base">🔊</button>
+        <div class="px-4 pt-4 pb-2 text-center border-b border-white/10 relative">
+          <div class="absolute top-3 left-3 flex items-center gap-1.5">
+            <button id="muteBtnStart" title="كتم/تشغيل الصوت" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-base">🔊</button>
+            <button id="fullscreenBtnStart" title="ملء الشاشة" aria-label="ملء الشاشة" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-base">⛶</button>
+          </div>
           <div class="inline-flex items-center gap-2 bg-emerald-500/20 border border-emerald-400/40 rounded-full px-3 py-0.5 text-[11px] font-extrabold text-emerald-300 mb-1">
             <span>🇩🇿</span>
             <span>نسخة الشارع الجزائري</span>
@@ -209,42 +203,60 @@
         </div>
 
         <!-- Scrollable Selection Body -->
-        <div class="p-3 sm:p-4 overflow-y-auto hide-scroll screen-scroll space-y-3.5 flex-1 min-h-0">
+        <div class="p-3 sm:p-4 overflow-y-auto hide-scroll screen-scroll space-y-3.5 flex-1">
+          <!-- Mode Selection -->
           <div>
-            <div class="text-xs font-extrabold text-slate-300 mb-1.5">🎮 طور اللعب</div>
+            <div class="text-xs font-extrabold text-slate-300 mb-1.5 flex items-center justify-between">
+              <span>🎮 طور اللعب</span>
+            </div>
             <div class="grid grid-cols-2 gap-2" id="modeGrid">
-              <button type="button" data-mode="match" class="mode-card card-selected rounded-2xl p-2.5 border border-white/15 bg-white/5 text-right transition">
+              <button data-mode="match" class="mode-card card-selected rounded-2xl p-2.5 border border-white/15 bg-white/5 text-right transition">
                 <div class="font-black text-sm text-white">تحدي كامل (5+5)</div>
                 <div class="text-[10px] text-slate-300">هجوم وحراسة + موت مفاجئ</div>
               </button>
-              <button type="button" data-mode="attack" class="mode-card rounded-2xl p-2.5 border border-white/15 bg-white/5 text-right transition">
+              <button data-mode="attack" class="mode-card rounded-2xl p-2.5 border border-white/15 bg-white/5 text-right transition">
                 <div class="font-black text-sm text-white">هجوم فقط (سدد!)</div>
                 <div class="text-[10px] text-slate-300">5 ضربات سريعة لكسر الرقم</div>
               </button>
             </div>
           </div>
 
+          <!-- Character Selection -->
           <div>
             <div class="text-xs font-extrabold text-slate-300 mb-1.5">😎 اختر شخصيتك (المسدد)</div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="playerGrid"></div>
           </div>
 
+          <!-- Opponent Goalkeeper Selection -->
           <div>
             <div class="text-xs font-extrabold text-slate-300 mb-1.5">🧤 اختر الحارس الخصم</div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="keeperGrid"></div>
           </div>
 
+          <!-- Stadium Selection -->
           <div>
             <div class="text-xs font-extrabold text-slate-300 mb-1.5">🏟️ اختر الملعب</div>
             <div class="grid grid-cols-3 gap-2" id="stadiumGrid"></div>
           </div>
+
+          <!-- Matchup Summary + Direct Start Trigger -->
+          <div class="rounded-2xl border border-emerald-400/35 bg-emerald-950/35 p-3 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+            <div class="text-center sm:text-right leading-tight">
+              <div class="text-[10px] text-emerald-300 font-bold">المواجهة الجاهزة</div>
+              <div id="matchupSummary" class="text-xs sm:text-sm font-black text-white">مول الكاسكيت ضد الحاج تاع الحومة • تيران الحومة</div>
+            </div>
+            <button id="startShootoutInlineBtn" type="button" class="game-btn w-full sm:w-auto shrink-0 rounded-xl px-4 py-2.5 text-sm font-black text-white flex items-center justify-center gap-1.5">
+              <span>⚽</span>
+              <span>بدء ركلات الترجيح</span>
+            </button>
+          </div>
         </div>
 
-        <!-- Sticky Footer CTA -->
-        <div class="p-3 sm:p-4 border-t border-white/10 bg-slate-950/85 shrink-0 z-10">
+        <!-- Footer CTA -->
+        <div class="p-3 sm:p-4 border-t border-white/10 bg-slate-950/50">
           <button id="startGameBtn" type="button" class="game-btn w-full rounded-2xl py-3 text-lg font-black text-white flex items-center justify-center gap-2">
             <span>⚽</span>
-            <span>ابدأ الضربات الترجيحية!</span>
+            <span>بدء ركلات الترجيح</span>
           </button>
         </div>
       </div>
@@ -276,8 +288,8 @@
         </div>
 
         <div class="flex flex-col gap-2">
-          <button id="replayBtn" type="button" class="game-btn w-full rounded-2xl py-3 text-base font-black text-white">🔁 العب مرة أخرى</button>
-          <button id="menuBtn" type="button" class="game-btn-secondary w-full rounded-2xl py-2.5 text-sm font-extrabold text-slate-200">🏠 العودة للقائمة</button>
+          <button id="replayBtn" class="game-btn w-full rounded-2xl py-3 text-base font-black text-white">🔁 العب مرة أخرى</button>
+          <button id="menuBtn" class="game-btn-secondary w-full rounded-2xl py-2.5 text-sm font-extrabold text-slate-200">🏠 العودة للقائمة</button>
         </div>
       </div>
     </div>
@@ -297,7 +309,7 @@
         curve: 82,
         keeperSpeed: 84,
         skin: '#d9a066',
-        topColor: '#1d4ed8',
+        topColor: '#1d4ed8', // Blue Lacoste/TN tracksuit
         accentColor: '#ffffff',
         pantsColor: '#1e3a8a',
         shoeColor: '#f8fafc',
@@ -313,10 +325,10 @@
         curve: 70,
         keeperSpeed: 72,
         skin: '#c68b59',
-        topColor: '#f8fafc',
+        topColor: '#f8fafc', // White Gandoura
         accentColor: '#cbd5e1',
         pantsColor: '#f1f5f9',
-        shoeColor: '#78350f',
+        shoeColor: '#78350f', // Chehata
         hairColor: '#e2e8f0',
         style: 'hadj'
       },
@@ -329,7 +341,7 @@
         curve: 92,
         keeperSpeed: 86,
         skin: '#d29964',
-        topColor: '#0f172a',
+        topColor: '#0f172a', // Black parka
         accentColor: '#ef4444',
         pantsColor: '#1e293b',
         shoeColor: '#10b981',
@@ -345,7 +357,7 @@
         curve: 88,
         keeperSpeed: 96,
         skin: '#e0ab78',
-        topColor: '#059669',
+        topColor: '#059669', // Green jacket
         accentColor: '#fbbf24',
         pantsColor: '#334155',
         shoeColor: '#f59e0b',
@@ -543,33 +555,74 @@
     const ctx = canvas.getContext('2d');
     let W = 0, H = 0, DPR = 1;
 
-    let selectedMode = 'match';
+    // Selection State
+    let selectedMode = 'match'; // 'match' | 'attack'
     let selectedPlayer = CHARACTERS[0];
     let selectedKeeper = CHARACTERS[1];
     let selectedStadium = STADIUMS[0];
     let highScore = parseInt(localStorage.getItem('hawma_penalty_hs') || '0', 10);
 
-    let gameState = 'menu';
-    let turn = 'player';
+    // Match State
+    let gameState = 'menu'; // 'menu' | 'aiming' | 'kicking' | 'keeper_wait' | 'keeper_action' | 'result_pause' | 'ended'
+    let turn = 'player'; // 'player' (attacking) | 'ai' (player is keeper)
     let round = 1;
     const maxRounds = 5;
-    let playerResults = [];
+    let playerResults = []; // 'goal' | 'miss'
     let aiResults = [];
     let playerScore = 0;
     let aiScore = 0;
 
+    // Dynamic World Entities
     let screenShake = 0;
     let netShake = 0;
+    let netImpactX = 0.5;
+    let netImpactY = 0.5;
     let crowdExcitement = 0;
     let particles = [];
     let clouds = [];
     let crowdPeople = [];
 
-    let ball = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, rot: 0, visible: true, shadowScale: 1 };
-    let keeper = { x: 0, y: 0, targetX: 0, diveAngle: 0, pose: 'idle', diveTimer: 0 };
-    let kicker = { anim: 0, pose: 'idle' };
-    let drag = { active: false, startX: 0, startY: 0, currX: 0, currY: 0, power: 0, curve: 0, aimX: 0, aimY: 0 };
+    // Ball 3D-ish normalized state
+    // x: -1..1 (goal width range roughly -0.58..0.58)
+    // y: 0..1 (0 = ground, 1 = high sky, crossbar around 0.52)
+    // z: 0 (penalty spot) .. 1 (goal line)
+    let ball = {
+      x: 0, y: 0, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      spin: 0,
+      rot: 0,
+      visible: true,
+      shadowScale: 1
+    };
 
+    // Keeper state
+    let keeper = {
+      x: 0, // -0.65 .. 0.65
+      y: 0,
+      targetX: 0,
+      diveAngle: 0,
+      pose: 'idle', // 'idle' | 'dive_left' | 'dive_right' | 'jump' | 'celebrate' | 'sad'
+      diveTimer: 0
+    };
+
+    // Kicker state (shown briefly at start of kick)
+    let kicker = {
+      anim: 0, // 0..1
+      pose: 'idle' // 'idle' | 'run' | 'kick' | 'celebrate' | 'sad'
+    };
+
+    // Swipe Input State
+    let drag = {
+      active: false,
+      startX: 0, startY: 0,
+      currX: 0, currY: 0,
+      power: 0,
+      curve: 0,
+      aimX: 0,
+      aimY: 0
+    };
+
+    // Goal Geometry helper
     function getGoalRect() {
       const gw = Math.min(W * 0.78, 520);
       const gh = gw * 0.44;
@@ -583,6 +636,7 @@
       const spotX = W / 2;
       const spotY = Math.min(H * 0.84, H - 90);
       const t = Math.max(0, Math.min(1.25, ball.z));
+      // Perspective interpolation
       const baseScreenX = spotX + (g.cx - spotX) * t;
       const baseScreenY = spotY + (g.groundY - spotY) * (t * 0.92 + Math.pow(t, 1.3) * 0.08);
       const scale = 1 - t * 0.56;
@@ -643,8 +697,8 @@
       stadiumGrid.innerHTML = '';
 
       CHARACTERS.forEach(char => {
+        // Player Card
         const pCard = document.createElement('button');
-        pCard.type = 'button';
         pCard.className = `rounded-2xl p-2 border border-white/15 bg-white/5 text-center transition ${selectedPlayer.id === char.id ? 'card-selected' : ''}`;
         pCard.innerHTML = `
           <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center text-lg mb-1" style="background:${char.topColor}; border:2px solid ${char.accentColor}">
@@ -660,8 +714,8 @@
         pCard.onclick = () => { sfx.init(); selectedPlayer = char; renderSelectionUI(); };
         playerGrid.appendChild(pCard);
 
+        // Keeper Card
         const kCard = document.createElement('button');
-        kCard.type = 'button';
         kCard.className = `rounded-2xl p-2 border border-white/15 bg-white/5 text-center transition ${selectedKeeper.id === char.id ? 'card-selected' : ''}`;
         kCard.innerHTML = `
           <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center text-lg mb-1" style="background:${char.topColor}; border:2px solid ${char.accentColor}">
@@ -676,7 +730,6 @@
 
       STADIUMS.forEach(st => {
         const sCard = document.createElement('button');
-        sCard.type = 'button';
         sCard.className = `rounded-2xl p-2 border border-white/15 bg-white/5 text-center transition ${selectedStadium.id === st.id ? 'card-selected' : ''}`;
         sCard.innerHTML = `
           <div class="text-xl mb-0.5">${st.icon}</div>
@@ -690,63 +743,11 @@
       document.querySelectorAll('.mode-card').forEach(btn => {
         btn.classList.toggle('card-selected', btn.dataset.mode === selectedMode);
       });
-    }
 
-    document.querySelectorAll('.mode-card').forEach(btn => {
-      btn.addEventListener('click', () => {
-        sfx.init();
-        selectedMode = btn.dataset.mode;
-        renderSelectionUI();
-      });
-    });
-
-    function updateHUD() {
-      document.getElementById('hudPlayerName').textContent = selectedPlayer.name;
-      document.getElementById('hudAiName').textContent = selectedKeeper.name;
-      document.getElementById('hudPlayerScore').textContent = playerScore;
-      document.getElementById('hudAiScore').textContent = aiScore;
-
-      const aiBox = document.getElementById('hudAiBox');
-      aiBox.style.display = selectedMode === 'attack' ? 'none' : 'flex';
-
-      const phaseLabel = document.getElementById('hudPhaseLabel');
-      const hint = document.getElementById('hudHint');
-      if (turn === 'player') {
-        phaseLabel.textContent = 'دورك: سدد! ⚽';
-        phaseLabel.className = 'text-[11px] sm:text-xs font-extrabold text-emerald-300';
-        hint.firstElementChild.textContent = 'اسحب من الكرة نحو المرمى لتسديد الكرة مع انحناء (Spin)';
-      } else {
-        phaseLabel.textContent = 'دورك: احرس المرمى! 🧤';
-        phaseLabel.className = 'text-[11px] sm:text-xs font-extrabold text-amber-300';
-        hint.firstElementChild.textContent = 'اختر جهة القفز بالأسفل قبل وصول الكرة!';
-      }
-
-      const roundText = round > maxRounds ? `الموت المفاجئ (${round - maxRounds})` : `الجولة ${round} / ${maxRounds}`;
-      document.getElementById('hudRoundLabel').textContent = roundText;
-
-      const pDots = document.getElementById('playerDots');
-      const aDots = document.getElementById('aiDots');
-      pDots.innerHTML = '';
-      aDots.innerHTML = '';
-      const totalDots = Math.max(maxRounds, Math.max(playerResults.length, aiResults.length));
-      for (let i = 0; i < totalDots; i++) {
-        const d1 = document.createElement('span');
-        const r1 = playerResults[i];
-        d1.className = `w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border ${
-          r1 === 'goal' ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_6px_#34d399]' :
-          r1 === 'miss' ? 'bg-rose-500 border-rose-200' : 'bg-white/15 border-white/30'
-        }`;
-        pDots.appendChild(d1);
-
-        if (selectedMode === 'match') {
-          const d2 = document.createElement('span');
-          const r2 = aiResults[i];
-          d2.className = `w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border ${
-            r2 === 'goal' ? 'bg-rose-400 border-rose-200 shadow-[0_0_6px_#fb7185]' :
-            r2 === 'miss' ? 'bg-emerald-500 border-emerald-200' : 'bg-white/15 border-white/30'
-          }`;
-          aDots.appendChild(d2);
-        }
+      const summaryEl = document.getElementById('matchupSummary');
+      if (summaryEl) {
+        const modeLabel = selectedMode === 'attack' ? 'هجوم فقط' : 'تحدي كامل';
+        summaryEl.textContent = `${selectedPlayer.name} ضد ${selectedKeeper.name} • ${selectedStadium.name} (${modeLabel})`;
       }
     }
 
@@ -813,6 +814,7 @@
       } else {
         gameState = 'keeper_wait';
         document.getElementById('keeperControls').classList.remove('hidden');
+        // AI shoots after brief suspense
         setTimeout(() => {
           if (gameState === 'keeper_wait') triggerAiShot();
         }, 1250);
@@ -824,7 +826,8 @@
       sfx.playKick(0.85);
       kicker.pose = 'kick';
       gameState = 'keeper_action';
-      const lane = Math.floor(Math.random() * 3);
+      // Pick target spot
+      const lane = Math.floor(Math.random() * 3); // 0 right, 1 center, 2 left
       const targetX = lane === 0 ? 0.36 + Math.random() * 0.14 : lane === 2 ? -0.36 - Math.random() * 0.14 : (Math.random() - 0.5) * 0.16;
       const targetY = 0.16 + Math.random() * 0.28;
       ball.vz = 1.65;
@@ -860,6 +863,8 @@
           kicker.pose = 'celebrate';
           keeper.pose = 'sad';
           netShake = 1.0;
+          netImpactX = Math.max(0.1, Math.min(0.9, 0.5 + ball.x));
+          netImpactY = Math.max(0.1, Math.min(0.9, 1 - ball.y * 1.8));
           crowdExcitement = 1.0;
           sfx.playCheer();
           showCommentary('goal');
@@ -910,17 +915,28 @@
 
     function advanceTurn() {
       if (selectedMode === 'attack') {
-        if (round >= maxRounds) endMatch();
-        else { round++; resetShot(); }
+        if (round >= maxRounds) {
+          endMatch();
+        } else {
+          round++;
+          resetShot();
+        }
         return;
       }
 
+      // Full Match (5 + 5 + sudden death)
       if (turn === 'player') {
         turn = 'ai';
         resetShot();
       } else {
-        if (round >= maxRounds && playerScore !== aiScore) endMatch();
-        else { round++; turn = 'player'; resetShot(); }
+        // End of a full round
+        if (round >= maxRounds && playerScore !== aiScore) {
+          endMatch();
+        } else {
+          round++;
+          turn = 'player';
+          resetShot();
+        }
       }
     }
 
@@ -1000,7 +1016,7 @@
       drag.currX = p.x;
       drag.currY = p.y;
       const dx = drag.currX - drag.startX;
-      const dy = drag.startY - drag.currY;
+      const dy = drag.startY - drag.currY; // positive when swiping UP
       drag.power = Math.max(0, Math.min(1, dy / (H * 0.34)));
       drag.aimX = Math.max(-0.85, Math.min(0.85, dx / (W * 0.34)));
       drag.aimY = Math.max(0.05, Math.min(0.82, dy / (H * 0.44)));
@@ -1010,13 +1026,15 @@
     function onPointerUp() {
       if (!drag.active || gameState !== 'aiming') return;
       drag.active = false;
-      if (drag.power < 0.14) return;
+      if (drag.power < 0.14) return; // too short
 
+      // Fire the ball!
       gameState = 'kicking';
       kicker.pose = 'kick';
       const powerStat = selectedPlayer.power / 100;
       const accStat = selectedPlayer.accuracy / 100;
       const speed = 1.45 + drag.power * (0.55 + powerStat * 0.35);
+      // Slight inaccuracy if power is maxed out
       const error = (1 - accStat) * 0.12 * (drag.power > 0.88 ? 1.8 : 0.7) * (Math.random() - 0.5);
 
       ball.vz = speed;
@@ -1027,6 +1045,7 @@
       sfx.playKick(drag.power);
       spawnBurst(drag.startX, drag.startY, '#fef08a', 14);
 
+      // AI Goalkeeper reaction
       const kSpeed = selectedKeeper.keeperSpeed / 100;
       const smartGuess = Math.random() < (0.38 + kSpeed * 0.3);
       if (smartGuess) {
@@ -1069,15 +1088,18 @@
     // =========================================================================
     let lastTime = 0;
     function update(dt) {
+      // Clouds
       clouds.forEach(c => {
         c.x += c.v * dt;
         if (c.x > W + 120) c.x = -120;
       });
 
+      // Decay shakes
       screenShake = Math.max(0, screenShake - dt * 32);
       netShake = Math.max(0, netShake - dt * 2.2);
       crowdExcitement = Math.max(0, crowdExcitement - dt * 0.7);
 
+      // Update Particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt;
@@ -1087,24 +1109,28 @@
         if (p.life <= 0) particles.splice(i, 1);
       }
 
+      // Update Ball & Keeper when flying
       if (gameState === 'kicking' || gameState === 'keeper_action') {
         ball.z += ball.vz * dt;
         ball.x += (ball.vx + ball.spin * ball.z * 0.9) * dt;
         ball.y += ball.vy * dt;
-        ball.vy -= 0.42 * dt;
+        ball.vy -= 0.42 * dt; // Gravity
         ball.rot += (10 + Math.abs(ball.spin) * 14) * dt;
 
+        // Move Keeper smoothly
         const lerpRate = (gameState === 'kicking' ? (selectedKeeper.keeperSpeed / 100) * 5.2 : 6.0);
         keeper.x += (keeper.targetX - keeper.x) * Math.min(1, lerpRate * dt);
         if (keeper.pose === 'dive_left') keeper.diveAngle += (-0.95 - keeper.diveAngle) * Math.min(1, 8 * dt);
         else if (keeper.pose === 'dive_right') keeper.diveAngle += (0.95 - keeper.diveAngle) * Math.min(1, 8 * dt);
 
+        // Check Goal Line Crossing (z >= 1)
         if (ball.z >= 1.0) {
           const inWidth = Math.abs(ball.x) <= 0.49;
           const inHeight = ball.y >= 0 && ball.y <= 0.48;
           const hitPostX = Math.abs(Math.abs(ball.x) - 0.50) < 0.045 && ball.y <= 0.51;
           const hitBarY = Math.abs(ball.y - 0.49) < 0.045 && Math.abs(ball.x) <= 0.52;
 
+          // Keeper save hitbox
           const keeperDistX = Math.abs(ball.x - keeper.x);
           const keeperReach = keeper.pose === 'idle' ? 0.12 : 0.21;
           const saved = inWidth && inHeight && keeperDistX < keeperReach && ball.y < 0.42;
@@ -1137,18 +1163,20 @@
     }
 
     // =========================================================================
-    // 9. RENDERING
+    // 9. RENDERING (Stadiums, Algerian Meme Characters, Ball, UI Arc)
     // =========================================================================
     function drawStadium() {
       const g = getGoalRect();
       const st = selectedStadium;
 
+      // Sky Gradient
       const skyGrad = ctx.createLinearGradient(0, 0, 0, g.groundY);
       skyGrad.addColorStop(0, st.skyTop);
       skyGrad.addColorStop(1, st.skyBottom);
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, W, g.groundY + 10);
 
+      // Sun / Moon
       if (st.id === 'corniche') {
         const sunGrad = ctx.createRadialGradient(W * 0.5, g.groundY - 40, 12, W * 0.5, g.groundY - 40, 110);
         sunGrad.addColorStop(0, '#fef08a');
@@ -1159,6 +1187,7 @@
         ctx.arc(W * 0.5, g.groundY - 40, 110, 0, Math.PI * 2);
         ctx.fill();
       } else if (st.id === 'ambiance') {
+        // Floodlights
         [[W * 0.14, g.y - 45], [W * 0.86, g.y - 45]].forEach(([lx, ly]) => {
           ctx.fillStyle = '#334155';
           ctx.fillRect(lx - 4, ly, 8, g.groundY - ly);
@@ -1173,6 +1202,7 @@
         });
       }
 
+      // Clouds
       ctx.fillStyle = st.id === 'ambiance' ? 'rgba(148,163,184,0.12)' : 'rgba(255,255,255,0.45)';
       clouds.forEach(c => {
         ctx.beginPath();
@@ -1182,7 +1212,9 @@
         ctx.fill();
       });
 
+      // Stadium-specific Background
       if (st.id === 'hawma') {
+        // Classic Algerian Apartment Buildings + Laundry Lines
         const bCount = 7;
         const bw = W / bCount;
         for (let i = 0; i < bCount; i++) {
@@ -1191,6 +1223,7 @@
           const by = g.groundY - bh - 12;
           ctx.fillStyle = i % 2 === 0 ? '#e7e5e4' : '#d6d3d1';
           ctx.fillRect(bx + 2, by, bw - 4, bh + 15);
+          // Windows
           ctx.fillStyle = '#475569';
           for (let r = 0; r < 3; r++) {
             for (let c = 0; c < 2; c++) {
@@ -1198,6 +1231,7 @@
             }
           }
         }
+        // Clothesline
         ctx.strokeStyle = 'rgba(30,41,59,0.5)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1209,6 +1243,7 @@
           ctx.fillRect(W * (0.05 + idx * 0.065), g.y + 12, 10, 14);
         });
       } else if (st.id === 'corniche') {
+        // Sea strip
         ctx.fillStyle = '#0284c7';
         ctx.fillRect(0, g.groundY - 46, W, 46);
         ctx.fillStyle = 'rgba(255,255,255,0.22)';
@@ -1216,6 +1251,7 @@
           ctx.fillRect((i * W / 7) + Math.sin(performance.now() * 0.002 + i) * 10, g.groundY - 34 + (i % 3) * 10, 42, 3);
         }
       } else if (st.id === 'ambiance') {
+        // Algerian green/white flags
         ctx.fillStyle = '#006633';
         ctx.fillRect(0, g.groundY - 36, W, 36);
         for (let i = 0; i < 12; i++) {
@@ -1226,6 +1262,7 @@
         }
       }
 
+      // Cartoon Crowd cheering
       const t = performance.now() * 0.006;
       crowdPeople.forEach(p => {
         const px = p.xNorm * W;
@@ -1243,8 +1280,10 @@
         }
       });
 
+      // Pitch / Ground
       ctx.fillStyle = st.pitchColor;
       ctx.fillRect(0, g.groundY, W, H - g.groundY);
+      // Stripes
       const stripeCount = 8;
       const sh = (H - g.groundY) / stripeCount;
       ctx.fillStyle = st.pitchAlt;
@@ -1252,6 +1291,7 @@
         ctx.fillRect(0, g.groundY + i * sh, W, sh);
       }
 
+      // Chalk / Pitch Lines (Perspective Penalty Box)
       ctx.strokeStyle = st.lineColor;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1263,6 +1303,7 @@
       ctx.lineTo(W, g.groundY + 2);
       ctx.stroke();
 
+      // Penalty Spot
       const spotY = Math.min(H * 0.84, H - 90);
       ctx.fillStyle = st.lineColor;
       ctx.beginPath();
@@ -1272,9 +1313,11 @@
 
     function drawGoal() {
       const g = getGoalRect();
+      // Back net shadow
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
       ctx.fillRect(g.x, g.y, g.w, g.h);
 
+      // Net mesh with dynamic shake
       ctx.strokeStyle = 'rgba(255,255,255,0.52)';
       ctx.lineWidth = 1.4;
       const cols = 16, rows = 8;
@@ -1295,36 +1338,44 @@
         ctx.stroke();
       }
 
+      // Posts & Crossbar
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 9;
       ctx.lineJoin = 'round';
       ctx.strokeRect(g.x, g.y, g.w, g.h + 2);
+      // Inner highlight
       ctx.strokeStyle = 'rgba(15,23,42,0.18)';
       ctx.lineWidth = 2;
       ctx.strokeRect(g.x + 2, g.y + 2, g.w - 4, g.h);
     }
 
+    // Draw Cartoon Algerian Character (Used for Keeper & Kicker)
     function drawCharacter(char, cx, groundY, scale, pose = 'idle', angle = 0) {
       ctx.save();
       ctx.translate(cx, groundY - 36 * scale);
       ctx.rotate(angle);
       ctx.scale(scale, scale);
 
+      // Shadow
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
       ctx.ellipse(0, 36, 20, 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Legs
       ctx.fillStyle = char.pantsColor;
       ctx.fillRect(-13, 10, 10, 24);
       ctx.fillRect(3, 10, 10, 24);
 
+      // Shoes (TN sneakers / Chehata)
       ctx.fillStyle = char.shoeColor;
       ctx.fillRect(-15, 31, 13, 7);
       ctx.fillRect(2, 31, 13, 7);
 
+      // Torso (Tracksuit / Gandoura / Parka / Jacket)
       ctx.fillStyle = char.topColor;
       if (char.style === 'hadj') {
+        // White Gandoura robe
         ctx.beginPath();
         ctx.moveTo(-16, -18);
         ctx.lineTo(16, -18);
@@ -1337,27 +1388,33 @@
         ctx.stroke();
       } else {
         ctx.fillRect(-16, -18, 32, 30);
+        // Tracksuit stripes for Lacoste/TN vibe
         ctx.fillStyle = char.accentColor;
         ctx.fillRect(-16, -18, 4, 30);
         ctx.fillRect(12, -18, 4, 30);
       }
 
+      // Arms (Goalkeeper gloves)
       const armRaise = pose === 'celebrate' || pose === 'jump' ? -20 : 0;
       ctx.fillStyle = char.topColor;
       ctx.fillRect(-26, -16 + armRaise, 10, 22);
       ctx.fillRect(16, -16 + armRaise, 10, 22);
+      // Gloves
       ctx.fillStyle = '#fbbf24';
       ctx.beginPath();
       ctx.arc(-21, 8 + armRaise, 6, 0, Math.PI * 2);
       ctx.arc(21, 8 + armRaise, 6, 0, Math.PI * 2);
       ctx.fill();
 
+      // Head
       ctx.fillStyle = char.skin;
       ctx.beginPath();
       ctx.arc(0, -32, 15, 0, Math.PI * 2);
       ctx.fill();
 
+      // Eyes / Sunglasses
       if (char.style === 'parka') {
+        // Cool dark sunglasses
         ctx.fillStyle = '#020617';
         ctx.fillRect(-11, -36, 9, 6);
         ctx.fillRect(2, -36, 9, 6);
@@ -1370,6 +1427,7 @@
         ctx.fill();
       }
 
+      // Beard for El Hadj
       if (char.style === 'hadj') {
         ctx.fillStyle = '#f1f5f9';
         ctx.beginPath();
@@ -1377,24 +1435,29 @@
         ctx.fill();
       }
 
+      // Headgear
       if (char.style === 'casquette') {
+        // Backwards cap
         ctx.fillStyle = '#ef4444';
         ctx.beginPath();
         ctx.arc(0, -37, 14, Math.PI, 0);
         ctx.fill();
         ctx.fillRect(-22, -39, 12, 4);
       } else if (char.style === 'hadj') {
+        // White taqiyah
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(0, -40, 12, Math.PI, 0);
         ctx.fill();
       } else if (char.style === 'bonnet') {
+        // Wool beanie
         ctx.fillStyle = '#fbbf24';
         ctx.beginPath();
         ctx.arc(0, -39, 14.5, Math.PI, 0);
         ctx.fill();
         ctx.fillRect(-15, -42, 30, 5);
       } else if (char.style === 'parka') {
+        // Hood outline
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 5;
         ctx.beginPath();
@@ -1424,6 +1487,7 @@
       ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
       ctx.stroke();
 
+      // Target reticle
       ctx.setLineDash([]);
       ctx.beginPath();
       ctx.arc(endX, endY, 14, 0, Math.PI * 2);
@@ -1437,11 +1501,13 @@
 
     function drawBall() {
       const bp = getBallScreenPos();
+      // Ground shadow
       ctx.fillStyle = 'rgba(0,0,0,0.32)';
       ctx.beginPath();
       ctx.ellipse(bp.x, bp.groundY + 4, bp.r * 0.95, bp.r * 0.34, 0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Ball body
       ctx.save();
       ctx.translate(bp.x, bp.y);
       ctx.rotate(ball.rot);
@@ -1456,6 +1522,7 @@
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
+      // Classic pentagon patches
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       ctx.arc(0, 0, bp.r * 0.34, 0, Math.PI * 2);
@@ -1493,12 +1560,17 @@
       const keeperChar = turn === 'player' ? selectedKeeper : selectedPlayer;
       const kickerChar = turn === 'player' ? selectedPlayer : selectedKeeper;
 
+      // Draw Goalkeeper on goal line
       const kScale = Math.max(0.9, Math.min(1.45, g.h / 115));
       drawCharacter(keeperChar, g.cx + keeper.x * g.w * 0.85, g.groundY - 2, kScale, keeper.pose, keeper.diveAngle);
 
+      // Draw Aim line behind ball
       if (gameState === 'aiming') drawAimIndicator();
+
+      // Draw Ball
       drawBall();
 
+      // Draw Kicker near bottom corner (subtle, doesn't block touch)
       if (gameState !== 'menu') {
         drawCharacter(kickerChar, W / 2 - 58, Math.min(H * 0.91, H - 42), 0.95, kicker.pose, 0);
       }
@@ -1516,48 +1588,83 @@
     }
 
     // =========================================================================
-    // 10. SPLASH INTRO, BUTTON WIRE-UPS & BOOTSTRAP
+    // 10. BUTTON WIRE-UPS & BOOTSTRAP
     // =========================================================================
-    function initSplashIntro() {
-      const splash = document.getElementById('splashScreen');
-      const bar = document.getElementById('splashBar');
-      const btn = document.getElementById('splashStartBtn');
-      const startScreen = document.getElementById('startScreen');
-      const flash = document.getElementById('introFlashOverlay');
-      if (!splash || !startScreen) return;
+    let isPseudoFullscreen = false;
 
-      startScreen.classList.add('hidden');
-      requestAnimationFrame(() => {
-        if (bar) bar.style.width = '100%';
-      });
+    function getFullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
 
-      const showPressStart = setTimeout(() => {
-        if (flash) flash.classList.add('flash-anim');
-        if (btn) btn.classList.remove('opacity-0', 'pointer-events-none');
-      }, 1050);
+    function isFullscreenActive() {
+      return Boolean(getFullscreenElement()) || isPseudoFullscreen;
+    }
 
-      const enterMenu = () => {
-        clearTimeout(showPressStart);
-        sfx.init();
-        sfx.playWhistle();
-        splash.classList.add('opacity-0', 'pointer-events-none');
-        setTimeout(() => {
-          splash.classList.add('hidden');
-          startScreen.classList.remove('hidden');
-        }, 420);
-      };
-
-      btn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        enterMenu();
-      });
-
-      splash.addEventListener('click', () => {
-        if (btn && !btn.classList.contains('pointer-events-none')) {
-          enterMenu();
+    function syncFullscreenButtons() {
+      const active = isFullscreenActive();
+      const icon = active ? '🗗' : '⛶';
+      const title = active ? 'الخروج من ملء الشاشة' : 'ملء الشاشة';
+      ['fullscreenBtnStart', 'fullscreenBtnHud'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.textContent = icon;
+          btn.title = title;
+          btn.setAttribute('aria-label', title);
+          btn.classList.toggle('ring-2', active);
+          btn.classList.toggle('ring-emerald-400', active);
         }
       });
     }
+
+    function applyPseudoFullscreen(enable) {
+      isPseudoFullscreen = enable;
+      document.documentElement.classList.toggle('pseudo-fullscreen', enable);
+      document.body.classList.toggle('pseudo-fullscreen', enable);
+      if (enable) {
+        try { window.scrollTo(0, 1); } catch (_) {}
+      }
+      syncFullscreenButtons();
+      setTimeout(resize, 60);
+    }
+
+    async function toggleFullscreen() {
+      sfx.init();
+      const fsEl = getFullscreenElement();
+      try {
+        if (fsEl) {
+          const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exitFn) await exitFn.call(document);
+          applyPseudoFullscreen(false);
+          return;
+        }
+        if (isPseudoFullscreen) {
+          applyPseudoFullscreen(false);
+          return;
+        }
+        const root = document.getElementById('game-root') || document.documentElement;
+        const reqFn = root.requestFullscreen || root.webkitRequestFullscreen;
+        if (reqFn) {
+          await reqFn.call(root);
+          syncFullscreenButtons();
+          setTimeout(resize, 80);
+          return;
+        }
+        applyPseudoFullscreen(true);
+      } catch (_) {
+        // Fallback for iOS Safari / GitHub Pages where Fullscreen API is restricted
+        applyPseudoFullscreen(!isPseudoFullscreen);
+      }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!getFullscreenElement() && !isPseudoFullscreen) syncFullscreenButtons();
+      else syncFullscreenButtons();
+      setTimeout(resize, 60);
+    });
+    document.addEventListener('webkitfullscreenchange', () => {
+      syncFullscreenButtons();
+      setTimeout(resize, 60);
+    });
 
     function syncMuteButtons() {
       const icon = sfx.muted ? '🔇' : '🔊';
@@ -1567,8 +1674,11 @@
 
     document.getElementById('muteBtnStart').onclick = () => { sfx.init(); sfx.toggleMute(); syncMuteButtons(); };
     document.getElementById('muteBtnHud').onclick = () => { sfx.init(); sfx.toggleMute(); syncMuteButtons(); };
+    document.getElementById('fullscreenBtnStart').onclick = toggleFullscreen;
+    document.getElementById('fullscreenBtnHud').onclick = toggleFullscreen;
 
     document.getElementById('startGameBtn').onclick = startMatch;
+    document.getElementById('startShootoutInlineBtn').onclick = startMatch;
     document.getElementById('replayBtn').onclick = startMatch;
 
     function goHome() {
@@ -1586,10 +1696,9 @@
     window.onload = () => {
       resize();
       renderSelectionUI();
-      initSplashIntro();
+      syncFullscreenButtons();
       requestAnimationFrame(loop);
     };
   </script>
 </body>
-<html>
-
+</html>
